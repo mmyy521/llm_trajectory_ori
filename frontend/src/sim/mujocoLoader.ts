@@ -21,21 +21,29 @@ export function loadMujoco(): Promise<MujocoState> {
 }
 
 async function doLoad(): Promise<MujocoState> {
-  // Phase 1: Start WASM init + both XML fetches in parallel
-  const [mj, pandaXml, sceneXml] = await Promise.all([
-    initWasm(),
-    fetchText(`${MUJOCO_BASE_PATH}franka_emika_panda/panda.xml`),
-    fetchText(`${MUJOCO_BASE_PATH}scene.xml`),
+  // Start the WASM init (the longest pole, ~800ms download + compile) and both
+  // XML fetches immediately. As soon as the panda XML lands, begin fetching all
+  // mesh bytes in parallel — these only need the file list, not the WASM module,
+  // so the ~800ms of mesh downloads overlap the WASM download instead of running
+  // strictly after it.
+  const mjPromise = initWasm();
+  const pandaXmlPromise = fetchText(`${MUJOCO_BASE_PATH}franka_emika_panda/panda.xml`);
+  const sceneXmlPromise = fetchText(`${MUJOCO_BASE_PATH}scene.xml`);
+  const meshDataPromise = pandaXmlPromise.then(fetchMeshBuffers);
+
+  const [mj, pandaXml, sceneXml, meshData] = await Promise.all([
+    mjPromise,
+    pandaXmlPromise,
+    sceneXmlPromise,
+    meshDataPromise,
   ]);
 
-  // Phase 2: Fetch all 67 mesh files in parallel (needs mj for VFS, pandaXml for file list)
-  await loadMeshes(mj, pandaXml);
-
-  // Phase 3: Merge XMLs, load model
+  // Merge XMLs and write everything (meshes + scene) into the VFS — needs mj.
   const mergedXml = buildMergedScene(pandaXml, sceneXml);
   mkdirRecursive(mj, "/working/franka_emika_panda");
   mj.FS.writeFile("/working/scene.xml", mergedXml);
   mj.FS.writeFile("/working/franka_emika_panda/panda.xml", pandaXml);
+  writeMeshBuffers(mj, meshData);
 
   const model = mj.MjModel.loadFromXML("/working/scene.xml");
   const data = new mj.MjData(model);
@@ -86,7 +94,19 @@ async function initWasm(): Promise<any> {
   return await loadModule();
 }
 
-async function loadMeshes(mj: any, pandaXml: string): Promise<void> {
+interface MeshFile {
+  file: string;
+  buffer: ArrayBuffer;
+}
+
+interface MeshData {
+  meshdir: string;
+  files: MeshFile[];
+}
+
+// Fetch all mesh bytes in parallel. Only needs the panda XML (for the file list),
+// NOT the WASM module — so this can run concurrently with the WASM download.
+async function fetchMeshBuffers(pandaXml: string): Promise<MeshData> {
   const parser = new DOMParser();
   const doc = parser.parseFromString(pandaXml, "text/xml");
   const meshdir = doc.querySelector("compiler")?.getAttribute("meshdir") || "assets";
@@ -98,20 +118,27 @@ async function loadMeshes(mj: any, pandaXml: string): Promise<void> {
   }
 
   const meshBasePath = `${MUJOCO_BASE_PATH}franka_emika_panda/${meshdir}/`;
-  const vfsMeshDir = `/working/franka_emika_panda/${meshdir}`;
-  mkdirRecursive(mj, "/working/franka_emika_panda");
-  mkdirRecursive(mj, vfsMeshDir);
-
-  await Promise.all([...meshFiles].map(async (meshFile) => {
+  const results = await Promise.all([...meshFiles].map(async (file): Promise<MeshFile | null> => {
     try {
-      const response = await fetch(meshBasePath + meshFile);
-      if (!response.ok) return;
-      const buffer = await response.arrayBuffer();
-      mj.FS.writeFile(`${vfsMeshDir}/${meshFile}`, new Uint8Array(buffer));
+      const response = await fetch(meshBasePath + file);
+      if (!response.ok) return null;
+      return { file, buffer: await response.arrayBuffer() };
     } catch {
-      // skip failed meshes
+      return null; // skip failed meshes
     }
   }));
+
+  return { meshdir, files: results.filter((r): r is MeshFile => r !== null) };
+}
+
+// Write already-fetched mesh bytes into MuJoCo's virtual filesystem (needs mj).
+function writeMeshBuffers(mj: any, meshData: MeshData): void {
+  const vfsMeshDir = `/working/franka_emika_panda/${meshData.meshdir}`;
+  mkdirRecursive(mj, "/working/franka_emika_panda");
+  mkdirRecursive(mj, vfsMeshDir);
+  for (const { file, buffer } of meshData.files) {
+    mj.FS.writeFile(`${vfsMeshDir}/${file}`, new Uint8Array(buffer));
+  }
 }
 
 function buildMergedScene(pandaXml: string, sceneXml: string): string {
