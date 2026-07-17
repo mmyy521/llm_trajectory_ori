@@ -69,4 +69,5 @@ export interface PrimitiveDef {
 export interface ApiConfig {
   baseUrl: string;
   model: string;
+  apiToken?: string;
 }

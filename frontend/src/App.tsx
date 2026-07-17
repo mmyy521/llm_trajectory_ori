@@ -50,7 +50,6 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [scene, setScene] = useState<Scene | null>(null);
-  const [plan, setPlan] = useState<ToolCall[] | null>(null);
   const [groups, setGroups] = useState<WaypointGroup[] | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [trajectory, setTrajectory] = useState<Trajectory | null>(null);
@@ -62,8 +61,6 @@ function App() {
   const [sidebarWidth, setSidebarWidth] = useState(360);
   const [showHint, setShowHint] = useState(() => !localStorage.getItem("llm-traj-visited"));
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const dragging = useRef(false);
-  const dragStartX = useRef(0);
   const resizing = useRef(false);
 
   // Resize viewport when sidebar toggles or resizes
@@ -141,7 +138,6 @@ function App() {
         const defaultPlan = PRECOMPUTED_PLANS[SUGGESTED_PROMPT];
         if (mounted && defaultPlan) {
           const currentScene = extractScene(mState);
-          setPlan(defaultPlan);
           const traj = resolve(defaultPlan, currentScene);
           setGroups([...traj.groups]);
           setTrajectory(traj);
@@ -212,7 +208,6 @@ function App() {
     setIsGenerating(true);
     setError(null);
     setPlanError(null);
-    setPlan(null);
     setGroups(null);
     setTrajectory(null);
     setCurrentStep(-1);
@@ -234,8 +229,6 @@ function App() {
         toolCalls = await callLLM(prompt, tools, config);
         (window as any).umami?.track("generate-plan", { prompt: task.slice(0, 200) });
       }
-      setPlan(toolCalls);
-
       if (toolCalls.length > 0) {
         const currentScene = extractScene(mujocoRef.current!);
         const traj = resolve(toolCalls, currentScene);

@@ -8,7 +8,6 @@ export interface VisualizerState {
 
 // MuJoCo geom type constants
 const mjGEOM_PLANE = 0;
-const mjGEOM_HFIELD = 1;
 const mjGEOM_SPHERE = 2;
 const mjGEOM_CAPSULE = 3;
 const mjGEOM_ELLIPSOID = 4;

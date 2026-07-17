@@ -281,15 +281,6 @@ export class Animator {
     }
   }
 
-  /** Set arm actuator targets to hold current position and zero arm velocity. */
-  private holdArm(): void {
-    const { data } = this.state;
-    for (let i = 0; i < NUM_ARM_JOINTS; i++) {
-      data.ctrl[i] = data.qpos[i];
-      data.qvel[i] = 0;
-    }
-  }
-
   /**
    * Called by the render loop each frame BEFORE mj_step.
    * Kinematically sets arm qpos + ctrl for precise positioning.

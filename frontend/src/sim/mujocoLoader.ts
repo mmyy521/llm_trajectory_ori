@@ -1,5 +1,7 @@
 // Load MuJoCo WASM and scene model with all mesh dependencies
 
+import loadMujocoModule from "mujoco-js";
+
 export interface MujocoState {
   mj: any;
   model: any;
@@ -90,8 +92,7 @@ async function doLoad(): Promise<MujocoState> {
 }
 
 async function initWasm(): Promise<any> {
-  const loadModule = (await import(/* @vite-ignore */ "/vendor/mujoco/mujoco_wasm.js")).default;
-  return await loadModule();
+  return await loadMujocoModule();
 }
 
 interface MeshFile {

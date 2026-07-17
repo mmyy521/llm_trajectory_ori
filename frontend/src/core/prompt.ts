@@ -13,6 +13,9 @@ Rules:
 - pick() lifts the object after grasping. place() moves above the target and drops. So pick() followed by place() is a complete sequence — no extra moves needed between them.
 - place() z_offset controls drop height above target (default 0.08m). Use larger z_offset when stacking on top of other objects.
 - think step-by-step. What changes in the scene after each tool call? Do not skip steps.
+- This is a planning phase. Tool results only confirm that an action was added to the plan; no physical action has executed yet.
+- Continue calling tools until the complete task is represented, including dependent actions such as place() after pick().
+- Do not repeat an action that has already been added to the plan.
 
 {scene_description}
 

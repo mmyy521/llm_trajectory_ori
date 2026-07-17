@@ -3,13 +3,19 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
+  server: {
+    proxy: {
+      // Browser requests stay same-origin; Vite forwards them to the
+      // OpenAI-compatible upstream, avoiding providers without CORS headers.
+      '/llm-api': {
+        target: 'https://www.juaiapi.com',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (path) => path.replace(/^\/llm-api/, ''),
+      },
+    },
+  },
   build: {
     target: 'esnext',
-    rollupOptions: {
-      // The MuJoCo WASM is served verbatim from public/vendor/ and pulled in at
-      // runtime via a dynamic import. Mark it external so Rollup leaves that
-      // import as a runtime fetch instead of trying to resolve/bundle it.
-      external: (id) => id.includes('/vendor/mujoco/mujoco_wasm.js'),
-    },
   },
 })

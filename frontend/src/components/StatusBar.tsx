@@ -26,7 +26,7 @@ export function StatusBar({ config, animatorStatus, error, loading }: Props) {
         {error ? `Error: ${error}` : statusText}
       </span>
       <span>{config.model}</span>
-      <span>{new URL(config.baseUrl).hostname}</span>
+      <span>{new URL(config.baseUrl, window.location.origin).hostname}</span>
     </div>
   );
 }

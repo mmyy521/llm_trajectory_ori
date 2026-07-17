@@ -1,4 +1,3 @@
-import type { Scene } from "./scene";
 import type { PrimitiveDef, Waypoint } from "./types";
 import { offsetPosition } from "./types";
 
