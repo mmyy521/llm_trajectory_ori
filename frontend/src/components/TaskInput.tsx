@@ -3,8 +3,10 @@ import { SUGGESTED_PROMPT } from "../core/prompt";
 
 const EXAMPLES = [
   { label: "Pick & place", prompt: SUGGESTED_PROMPT },
-  { label: "Sort by shape", prompt: "Put all the cubes on the plate" },
-  { label: "Stack", prompt: "Stack the red cube on top of the blue cube" },
+  { label: "Flip banana", prompt: "Flip banana" },
+  { label: "Rotate X 90°", prompt: "Rotate banana 90 degrees around the X axis" },
+  { label: "Edge flip cube", prompt: "Flip red_cube 90 degrees using one bottom edge as a table pivot" },
+  { label: "Arrange", prompt: "Place yellow_cube next to red_cube" },
 ];
 
 interface Props {

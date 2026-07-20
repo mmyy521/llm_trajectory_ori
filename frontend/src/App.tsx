@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadMujoco, type MujocoState } from "./sim/mujocoLoader";
-import { initRenderer, render as renderThree, handleResize, type RendererState } from "./sim/threeRenderer";
+import { initRenderer, render as renderThree, handleResize, syncWristCamera, type RendererState } from "./sim/threeRenderer";
 import { buildVisuals, syncVisuals, type VisualizerState } from "./sim/mujocoVisualizer";
 import { extractScene } from "./sim/sceneExtractor";
 import { Animator, type AnimatorStatus } from "./sim/animator";
+import { detectOverheadObjects, detectionsToTargetPoints, POSITION_MATCH_THRESHOLD_METERS, type InferenceResult, type TargetPoint } from "./sim/overheadImageDetector";
 import { Scene } from "./core/scene";
 import type { ToolCall, Trajectory, WaypointGroup } from "./core/types";
 import { buildPrompt, SUGGESTED_PROMPT } from "./core/prompt";
@@ -11,23 +12,26 @@ import { buildPrompt, SUGGESTED_PROMPT } from "./core/prompt";
 // Pre-computed plans for example prompts — no LLM call needed
 const PRECOMPUTED_PLANS: Record<string, ToolCall[]> = {
   [SUGGESTED_PROMPT]: [
-    { name: "pick", params: { object_name: "Red Cube" } },
-    { name: "place", params: { target_name: "Plate" } },
+    { name: "pick", params: { object_name: "yellow_cube" } },
+    { name: "place", params: { target_name: "red_cube", z_offset: 0.07 } },
   ],
-  "Put all the cubes on the plate": [
-    { name: "pick", params: { object_name: "Red Cube" } },
-    { name: "place", params: { target_name: "Plate" } },
-    { name: "pick", params: { object_name: "Blue Cube" } },
-    { name: "place", params: { target_name: "Plate" } },
+  "Flip banana": [
+    { name: "flip_180", params: { object_name: "banana" } },
   ],
-  "Stack the red cube on top of the blue cube": [
-    { name: "pick", params: { object_name: "Red Cube" } },
-    { name: "place", params: { target_name: "Blue Cube", z_offset: 0.06 } },
+  "Rotate banana 90 degrees around the X axis": [
+    { name: "flip_x_90", params: { object_name: "banana" } },
+  ],
+  "Flip red_cube 90 degrees using one bottom edge as a table pivot": [
+    { name: "edge_flip_90", params: { object_name: "red_cube" } },
+  ],
+  "Place yellow_cube next to red_cube": [
+    { name: "pick", params: { object_name: "yellow_cube" } },
+    { name: "place", params: { target_name: "red_cube", z_offset: 0.07 } },
   ],
 };
 import { toOpenAITools } from "./core/primitives";
 import { callLLM } from "./core/llmClient";
-import { resolve } from "./core/resolver";
+import { resolve, SAFE_RETRACT_POSITION } from "./core/resolver";
 import { config } from "./config";
 import { ScenePanel } from "./components/ScenePanel";
 import { TaskInput } from "./components/TaskInput";
@@ -39,6 +43,9 @@ import "./styles/index.css";
 
 function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const overheadCanvasRef = useRef<HTMLCanvasElement>(null);
+  const overheadDepthCanvasRef = useRef<HTMLCanvasElement>(null);
+  const wristCanvasRef = useRef<HTMLCanvasElement>(null);
 
   // Sim state (refs to avoid re-renders)
   const mujocoRef = useRef<MujocoState | null>(null);
@@ -56,6 +63,8 @@ function App() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [animatorStatus, setAnimatorStatus] = useState<AnimatorStatus>("idle");
   const [currentStep, setCurrentStep] = useState(-1);
+  const [imageDetections, setImageDetections] = useState<InferenceResult[]>([]);
+  const [visionTargets, setVisionTargets] = useState<TargetPoint[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 768);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
   const [sidebarWidth, setSidebarWidth] = useState(360);
@@ -115,7 +124,13 @@ function App() {
         if (!mounted) return;
         mujocoRef.current = mState;
 
-        const rState = initRenderer(canvasRef.current!);
+        const rState = initRenderer(
+          canvasRef.current!,
+          overheadCanvasRef.current!,
+          overheadDepthCanvasRef.current!,
+          wristCanvasRef.current!,
+          mState,
+        );
         rendererRef.current = rState;
 
         const vState = buildVisuals(mState, rState);
@@ -132,6 +147,12 @@ function App() {
           onError: (e) => setError(e.message),
         });
 
+        // Enter the application with the arm already parked outside the table.
+        // Save this pose so Reset returns here as well.
+        animatorRef.current.setPoseImmediately(SAFE_RETRACT_POSITION);
+        mState.saveResetState();
+        syncVisuals(mState, vState);
+
         setLoading(false);
 
         // Load default plan immediately so Play button is available
@@ -145,6 +166,8 @@ function App() {
         }
 
         const SUBSTEPS = 5;
+        let visionFrame = 0;
+        let visionRequestInFlight = false;
         function animate() {
           if (!mounted) return;
           const { mj: mjLib, model, data } = mujocoRef.current!;
@@ -171,7 +194,37 @@ function App() {
           }
 
           syncVisuals(mujocoRef.current!, vizRef.current!);
+          syncWristCamera(rendererRef.current!, mujocoRef.current!);
           renderThree(rendererRef.current!);
+          // Run detection only on a settled scene. Inference is asynchronous;
+          // detecting during motion would overlay an older frame's OBBs on the
+          // current 60fps RGB canvas and appear as a fixed calibration offset.
+          if (
+            ++visionFrame % 30 === 0
+            && !visionRequestInFlight
+            && !isRunning
+            && maxVel <= 0.01
+          ) {
+            visionRequestInFlight = true;
+            const rendererState = rendererRef.current!;
+            detectOverheadObjects(rendererState)
+              .then((inference) => {
+                if (!mounted) return;
+                const targets = detectionsToTargetPoints(
+                  rendererState,
+                  inference,
+                  mujocoRef.current!,
+                );
+                setImageDetections(inference.yolov8_inference);
+                setVisionTargets(targets);
+                console.log("[Vision] /Yolov8_Inference", inference);
+                console.log("[Vision] xyz targets", targets);
+              })
+              .catch((visionError) => {
+                console.error("[Vision] YOLO detection failed", visionError);
+              })
+              .finally(() => { visionRequestInFlight = false; });
+          }
           frameId = requestAnimationFrame(animate);
         }
         animate();
@@ -186,6 +239,13 @@ function App() {
     return () => {
       mounted = false;
       cancelAnimationFrame(frameId);
+      rendererRef.current?.renderer.dispose();
+      rendererRef.current?.overheadRenderer.dispose();
+      rendererRef.current?.overheadDepthRenderer.dispose();
+      rendererRef.current?.wristRenderer.dispose();
+      rendererRef.current?.overheadDepthTarget.dispose();
+      rendererRef.current?.packedDepthMaterial.dispose();
+      rendererRef.current?.displayDepthMaterial.dispose();
     };
   }, []);
 
@@ -274,7 +334,99 @@ function App() {
         className="viewport-container"
         style={!isMobile && sidebarOpen ? { right: `${sidebarWidth}px` } : undefined}
       >
-        <canvas ref={canvasRef} />
+        <canvas ref={canvasRef} className="main-viewport-canvas" />
+        <div className="camera-preview-stack">
+          <div className="camera-preview-panel">
+            <div className="camera-preview-title">
+              <span className="camera-live-dot" />
+              Overhead RGB-D Camera
+            </div>
+            <div className="rgbd-preview-grid">
+              <div>
+                <span className="camera-channel-label">RGB</span>
+                <div className="detection-canvas-wrap">
+                  <canvas ref={overheadCanvasRef} className="camera-preview-canvas" />
+                  <svg className="detection-overlay" viewBox="0 0 320 200" preserveAspectRatio="none">
+                    {imageDetections.map((detection, index) => {
+                      const points = [];
+                      for (let i = 0; i < detection.coordinates.length; i += 2) {
+                        points.push(`${detection.coordinates[i]},${detection.coordinates[i + 1]}`);
+                      }
+                      return (
+                        <g key={`${detection.class_name}-${index}`}>
+                          <polygon points={points.join(" ")} />
+                          <text x={detection.coordinates[0]} y={Math.max(9, detection.coordinates[1] - 3)}>
+                            {detection.class_name}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+              </div>
+              <div>
+                <span className="camera-channel-label">DEPTH</span>
+                <canvas ref={overheadDepthCanvasRef} className="camera-preview-canvas" />
+              </div>
+            </div>
+            <div className="camera-preview-meta">Fixed top view · 50° FOV · 0.05–3.0 m</div>
+            <div className="detection-result-list">
+              <div className="detection-result-heading">
+                YOLO boxes ({imageDetections.length})
+              </div>
+              {imageDetections.length === 0 ? (
+                <div className="detection-result-empty">No supported objects detected</div>
+              ) : imageDetections.map((detection, index) => (
+                <div className="detection-result-row" key={`${detection.class_name}-detail-${index}`}>
+                  <span>{index + 1}. {detection.class_name}</span>
+                  <code>conf={detection.confidence.toFixed(3)}</code>
+                  {(() => {
+                    const target = visionTargets.find((item) => item.detectionIndex === index);
+                    if (!target) return <code className="detection-depth-unavailable">coordinate record unavailable</code>;
+                    const recognized = target.error !== null
+                      && target.error <= POSITION_MATCH_THRESHOLD_METERS;
+                    return (
+                      <>
+                        <code>
+                          camera XYZ {target.data
+                            ? `x=${target.data[0].toFixed(3)} y=${target.data[1].toFixed(3)} z=${target.data[2].toFixed(3)}`
+                            : "unavailable"}
+                        </code>
+                        {recognized ? (
+                          <code className="detection-recognized">
+                            识别正确（误差 {target.error!.toFixed(3)}m ≤ {POSITION_MATCH_THRESHOLD_METERS.toFixed(2)}m）
+                            <br />
+                            真实 XYZ {target.actual
+                              ? `x=${target.actual[0].toFixed(3)} y=${target.actual[1].toFixed(3)} z=${target.actual[2].toFixed(3)}`
+                              : "unavailable"}
+                          </code>
+                        ) : (
+                          <code className="detection-rejected">
+                            识别错误（{target.error !== null
+                              ? `误差 ${target.error.toFixed(3)}m > ${POSITION_MATCH_THRESHOLD_METERS.toFixed(2)}m`
+                              : "无法取得有效坐标"}）
+                            <br />
+                            对应物体真实 XYZ {target.actual
+                              ? `x=${target.actual[0].toFixed(3)} y=${target.actual[1].toFixed(3)} z=${target.actual[2].toFixed(3)}`
+                              : "unavailable"}
+                          </code>
+                        )}
+                      </>
+                    );
+                  })()}
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="camera-preview-panel">
+            <div className="camera-preview-title">
+              <span className="camera-live-dot" />
+              Wrist RGB-D Camera
+            </div>
+            <canvas ref={wristCanvasRef} className="camera-preview-canvas" />
+            <div className="camera-preview-meta">60° FOV · 0.02–2.0 m</div>
+          </div>
+        </div>
         {loading && <div className="viewport-overlay">Loading MuJoCo + Franka Panda...<br/><span style={{fontSize: "0.75rem", opacity: 0.6}}>This may take a moment</span></div>}
         {isGenerating && <div className="viewport-overlay">Generating plan...</div>}
         {animatorStatus === "running" && currentStep === -1 && <div className="viewport-overlay">Computing trajectory...</div>}

@@ -226,6 +226,25 @@
                         <geom class="fingertip_pad_collision_3"/>
                         <geom class="fingertip_pad_collision_4"/>
                         <geom class="fingertip_pad_collision_5"/>
+                        <!-- Curved inner jaw: visible shell + matching collision capsules. -->
+                        <geom name="left_curve_lower_visual" type="capsule" size="0.006"
+                          fromto="0 0.006 0.030  0 0.006 0.048" material="black"
+                          contype="0" conaffinity="0" group="1"/>
+                        <geom name="left_curve_middle_visual" type="capsule" size="0.006"
+                          fromto="0 0.006 0.048  0 0.004 0.064" material="black"
+                          contype="0" conaffinity="0" group="1"/>
+                        <geom name="left_curve_tip_visual" type="capsule" size="0.006"
+                          fromto="0 0.004 0.064  0 0.001 0.078" material="black"
+                          contype="0" conaffinity="0" group="1"/>
+                        <geom name="left_curve_lower_collision" type="capsule" size="0.006"
+                          fromto="0 0.006 0.030  0 0.006 0.048" rgba="0 0 0 0" group="3"
+                          friction="3.0 0.5 0.1" condim="6"/>
+                        <geom name="left_curve_middle_collision" type="capsule" size="0.006"
+                          fromto="0 0.006 0.048  0 0.004 0.064" rgba="0 0 0 0" group="3"
+                          friction="3.0 0.5 0.1" condim="6"/>
+                        <geom name="left_curve_tip_collision" type="capsule" size="0.006"
+                          fromto="0 0.004 0.064  0 0.001 0.078" rgba="0 0 0 0" group="3"
+                          friction="3.0 0.5 0.1" condim="6"/>
                       </body>
                       <body name="right_finger" pos="0 0 0.0584" quat="0 0 0 1">
                         <inertial mass="0.015" pos="0 0 0" diaginertia="2.375e-6 2.375e-6 7.5e-7"/>
@@ -238,6 +257,25 @@
                         <geom class="fingertip_pad_collision_3"/>
                         <geom class="fingertip_pad_collision_4"/>
                         <geom class="fingertip_pad_collision_5"/>
+                        <!-- Same local geometry is mirrored by this body's quaternion. -->
+                        <geom name="right_curve_lower_visual" type="capsule" size="0.006"
+                          fromto="0 0.006 0.030  0 0.006 0.048" material="black"
+                          contype="0" conaffinity="0" group="1"/>
+                        <geom name="right_curve_middle_visual" type="capsule" size="0.006"
+                          fromto="0 0.006 0.048  0 0.004 0.064" material="black"
+                          contype="0" conaffinity="0" group="1"/>
+                        <geom name="right_curve_tip_visual" type="capsule" size="0.006"
+                          fromto="0 0.004 0.064  0 0.001 0.078" material="black"
+                          contype="0" conaffinity="0" group="1"/>
+                        <geom name="right_curve_lower_collision" type="capsule" size="0.006"
+                          fromto="0 0.006 0.030  0 0.006 0.048" rgba="0 0 0 0" group="3"
+                          friction="3.0 0.5 0.1" condim="6"/>
+                        <geom name="right_curve_middle_collision" type="capsule" size="0.006"
+                          fromto="0 0.006 0.048  0 0.004 0.064" rgba="0 0 0 0" group="3"
+                          friction="3.0 0.5 0.1" condim="6"/>
+                        <geom name="right_curve_tip_collision" type="capsule" size="0.006"
+                          fromto="0 0.004 0.064  0 0.001 0.078" rgba="0 0 0 0" group="3"
+                          friction="3.0 0.5 0.1" condim="6"/>
                       </body>
                     </body>
                   </body>

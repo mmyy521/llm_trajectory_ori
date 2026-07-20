@@ -13,6 +13,7 @@ export interface AnimatorCallbacks {
 const FRAMES_PER_MOVE = 120; // ~2s at 60fps
 const FRAMES_PER_GRIPPER = 45; // ~0.75s for gripper action
 const NUM_ARM_JOINTS = 7;
+const WRIST_JOINT_INDEX = 6;
 
 // IK params
 const IK_MAX_ITER = 500;
@@ -21,7 +22,7 @@ const IK_ORI_TOL = 0.01;
 
 // TCP offset: hand body origin → actual fingertip grasp point (meters, in hand-local Z)
 // Adjust this to calibrate where the gripper centers on the target
-const TCP_Z_OFFSET = 0.105;
+const TCP_Z_OFFSET = 0.132;
 
 // Orientation weight in IK — balances position vs orientation convergence
 const ORI_WEIGHT = 1.0;
@@ -98,10 +99,38 @@ export class Animator {
 
     for (let i = 0; i < this.trajectory.waypoints.length; i++) {
       const wp = this.trajectory.waypoints[i];
-      if (wp.position) {
+      if (wp.position || wp.toolRotation) {
         // Set seed for this solve
         for (let j = 0; j < NUM_ARM_JOINTS; j++) data.qpos[j] = ikSeed[j];
-        const solution = this.solveIK(wp.position);
+        this.state.mj.mj_forward(this.state.model, data);
+        const currentOrientation = new Float64Array(
+          data.xmat.slice(this.handBodyId * 9, this.handBodyId * 9 + 9),
+        );
+        const lockedWrist = wp.lockWrist ? ikSeed[WRIST_JOINT_INDEX] : undefined;
+        const desiredOrientation = wp.toolRotation
+          ? this.rotateOrientation(
+              currentOrientation,
+              wp.toolRotation.axis,
+              wp.toolRotation.angle,
+              wp.toolRotation.frame ?? "world",
+            )
+          : wp.lockWrist || wp.preserveOrientation
+            ? currentOrientation
+            : undefined;
+        const [tcpX, tcpY, tcpZ] = this.getTcpPos(data);
+        const targetPosition = wp.position ?? { x: tcpX, y: tcpY, z: tcpZ };
+        // During a post-rotation Cartesian move, reaching the release position
+        // is more important than preserving an exact (often unreachable) 6D
+        // pose. Retain the orientation softly so the object can come down.
+        const orientationWeight = wp.preserveOrientation ? 0.002 : ORI_WEIGHT;
+        const orientationTolerance = wp.preserveOrientation ? 0.35 : IK_ORI_TOL;
+        const solution = this.solveIK(
+          targetPosition,
+          lockedWrist,
+          desiredOrientation,
+          orientationWeight,
+          orientationTolerance,
+        );
         this.ikSolutions.set(i, solution);
         // Update seed for next solve
         for (let j = 0; j < NUM_ARM_JOINTS; j++) ikSeed[j] = solution[j];
@@ -110,6 +139,13 @@ export class Animator {
         for (let i = 0; i < this.state.model.nq; i++) data.qpos[i] = origQpos[i];
         this.state.mj.mj_forward(this.state.model, data);
         await new Promise((r) => setTimeout(r, 0));
+      } else if (wp.wristRotation !== undefined) {
+        // Keep the IK seed synchronized with wrist-only waypoints so a
+        // following lockWrist move preserves the angle reached at runtime.
+        ikSeed[WRIST_JOINT_INDEX] = this.resolveWristTarget(
+          ikSeed[WRIST_JOINT_INDEX],
+          wp.wristRotation,
+        );
       }
     }
 
@@ -127,6 +163,18 @@ export class Animator {
 
   getStatus(): AnimatorStatus { return this.status; }
   getCurrentStepIndex(): number { return this.currentStep; }
+
+  /** Place the arm at a Cartesian TCP pose immediately, before first render. */
+  setPoseImmediately(position: Position): void {
+    const { mj, model, data } = this.state;
+    const solution = this.solveIK(position);
+    for (let joint = 0; joint < NUM_ARM_JOINTS; joint++) {
+      data.qpos[joint] = solution[joint];
+      if (joint < model.nu - 1) data.ctrl[joint] = solution[joint];
+      if (joint < model.nv) data.qvel[joint] = 0;
+    }
+    mj.mj_forward(model, data);
+  }
 
   private setStatus(s: AnimatorStatus): void {
     this.status = s;
@@ -158,11 +206,11 @@ export class Animator {
    * current and home rotation matrix elements.
    * Returns sqrt(cost) as a single error magnitude.
    */
-  private getOriCost(data: any): number {
+  private getOriCost(data: any, desired = this.homeOriMat): number {
     const mi = this.handBodyId * 9;
     let cost = 0;
     for (let i = 0; i < 9; i++) {
-      const d = data.xmat[mi + i] - this.homeOriMat[i];
+      const d = data.xmat[mi + i] - desired[i];
       cost += d * d;
     }
     return Math.sqrt(cost);
@@ -171,7 +219,13 @@ export class Animator {
   /**
    * 6-DOF IK: position (TCP) + orientation (home), all 7 joints free.
    */
-  private solveIK(target: Position): Float64Array {
+  private solveIK(
+    target: Position,
+    lockedWrist?: number,
+    desiredOrientation = this.homeOriMat,
+    orientationWeight = ORI_WEIGHT,
+    orientationTolerance = IK_ORI_TOL,
+  ): Float64Array {
     const { mj, model, data } = this.state;
 
     const origQpos = new Float64Array(model.nq);
@@ -180,6 +234,7 @@ export class Animator {
     const perturbDelta = 0.0001;
 
     for (let iter = 0; iter < IK_MAX_ITER; iter++) {
+      if (lockedWrist !== undefined) data.qpos[WRIST_JOINT_INDEX] = lockedWrist;
       // Adaptive step size: large initially, small later for precision
       const stepSize = iter < 150 ? 0.3 : iter < 250 ? 0.1 : 0.03;
       mj.mj_forward(model, data);
@@ -190,22 +245,23 @@ export class Animator {
       const dy = target.y - tcpY;
       const dz = target.z - tcpZ;
       const posErr = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      const oriCost = this.getOriCost(data);
-      const totalCost = 0.5 * (dx*dx + dy*dy + dz*dz) + ORI_WEIGHT * 0.5 * oriCost * oriCost;
+      const oriCost = this.getOriCost(data, desiredOrientation);
+      const totalCost = 0.5 * (dx*dx + dy*dy + dz*dz) + orientationWeight * 0.5 * oriCost * oriCost;
 
-      if (posErr < IK_POS_TOL && oriCost < IK_ORI_TOL) break;
+      if (posErr < IK_POS_TOL && oriCost < orientationTolerance) break;
 
       // Numerical gradient of total cost w.r.t. each joint
       const grad = new Float64Array(NUM_ARM_JOINTS);
       for (let j = 0; j < NUM_ARM_JOINTS; j++) {
+        if (lockedWrist !== undefined && j === WRIST_JOINT_INDEX) continue;
         const saved = data.qpos[j];
         data.qpos[j] = saved + perturbDelta;
         mj.mj_forward(model, data);
 
         const [nx, ny, nz] = this.getTcpPos(data);
         const ndx = target.x - nx, ndy = target.y - ny, ndz = target.z - nz;
-        const nOriCost = this.getOriCost(data);
-        const nCost = 0.5 * (ndx*ndx + ndy*ndy + ndz*ndz) + ORI_WEIGHT * 0.5 * nOriCost * nOriCost;
+        const nOriCost = this.getOriCost(data, desiredOrientation);
+        const nCost = 0.5 * (ndx*ndx + ndy*ndy + ndz*ndz) + orientationWeight * 0.5 * nOriCost * nOriCost;
 
         grad[j] = (nCost - totalCost) / perturbDelta;
         data.qpos[j] = saved;
@@ -219,6 +275,10 @@ export class Animator {
       const effectiveStep = gradNorm > 1.0 ? stepSize / gradNorm : stepSize;
 
       for (let j = 0; j < NUM_ARM_JOINTS; j++) {
+        if (lockedWrist !== undefined && j === WRIST_JOINT_INDEX) {
+          data.qpos[j] = lockedWrist;
+          continue;
+        }
         data.qpos[j] -= effectiveStep * grad[j];
         const lo = model.jnt_range[j * 2 + 0];
         const hi = model.jnt_range[j * 2 + 1];
@@ -232,7 +292,7 @@ export class Animator {
     mj.mj_forward(model, data);
     const [fx, fy, fz] = this.getTcpPos(data);
     const fErr = Math.sqrt((target.x-fx)**2 + (target.y-fy)**2 + (target.z-fz)**2);
-    console.log(`[ik] pos_err: ${(fErr*1000).toFixed(1)}mm, ori_err: ${this.getOriCost(data).toFixed(4)}`);
+    console.log(`[ik] pos_err: ${(fErr*1000).toFixed(1)}mm, ori_err: ${this.getOriCost(data, desiredOrientation).toFixed(4)}`);
 
     const result = new Float64Array(NUM_ARM_JOINTS);
     for (let i = 0; i < NUM_ARM_JOINTS; i++) result[i] = data.qpos[i];
@@ -249,7 +309,7 @@ export class Animator {
     this.callbacks.onStepStart?.(this.currentStep, wp);
     const { data } = this.state;
 
-    if (wp.position) {
+    if (wp.position || wp.toolRotation) {
       // Save current arm qpos as start
       this.startQpos = new Float64Array(NUM_ARM_JOINTS);
       for (let i = 0; i < NUM_ARM_JOINTS; i++) this.startQpos[i] = data.qpos[i];
@@ -259,6 +319,18 @@ export class Animator {
 
       console.log(`[move] step ${this.currentStep}, gripper ctrl=${data.ctrl[this.gripperActuatorIdx]}, finger qpos: ${data.qpos[7].toFixed(4)}, ${data.qpos[8].toFixed(4)}`);
 
+      this.totalFrames = FRAMES_PER_MOVE;
+      this.framesRemaining = FRAMES_PER_MOVE;
+    } else if (wp.wristRotation !== undefined) {
+      this.startQpos = new Float64Array(NUM_ARM_JOINTS);
+      this.targetQpos = new Float64Array(NUM_ARM_JOINTS);
+      for (let i = 0; i < NUM_ARM_JOINTS; i++) {
+        this.startQpos[i] = data.qpos[i];
+        this.targetQpos[i] = data.qpos[i];
+      }
+
+      const current = data.qpos[WRIST_JOINT_INDEX];
+      this.targetQpos[WRIST_JOINT_INDEX] = this.resolveWristTarget(current, wp.wristRotation);
       this.totalFrames = FRAMES_PER_MOVE;
       this.framesRemaining = FRAMES_PER_MOVE;
     } else if (wp.gripper) {
@@ -279,6 +351,46 @@ export class Animator {
       this.totalFrames = Math.round(wp.wait * 60);
       this.framesRemaining = this.totalFrames;
     }
+  }
+
+  private resolveWristTarget(current: number, rotation: number): number {
+    const lo = this.state.model.jnt_range[WRIST_JOINT_INDEX * 2];
+    const hi = this.state.model.jnt_range[WRIST_JOINT_INDEX * 2 + 1];
+    const positive = current + rotation;
+    const negative = current - rotation;
+    return positive <= hi
+      ? positive
+      : negative >= lo
+        ? negative
+        : Math.max(lo, Math.min(hi, positive));
+  }
+
+  private rotateOrientation(
+    orientation: Float64Array,
+    axis: "x" | "y" | "z",
+    angle: number,
+    frame: "world" | "local",
+  ): Float64Array {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const rotation = axis === "x"
+      ? [1, 0, 0, 0, c, -s, 0, s, c]
+      : axis === "y"
+        ? [c, 0, s, 0, 1, 0, -s, 0, c]
+        : [c, -s, 0, s, c, 0, 0, 0, 1];
+    // World-axis rotation: R_target = R_axis * R_current.
+    // Tool-local rotation: R_target = R_current * R_axis.
+    const left = frame === "world" ? rotation : orientation;
+    const right = frame === "world" ? orientation : rotation;
+    const result = new Float64Array(9);
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        for (let k = 0; k < 3; k++) {
+          result[row * 3 + col] += left[row * 3 + k] * right[k * 3 + col];
+        }
+      }
+    }
+    return result;
   }
 
   /**

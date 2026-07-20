@@ -33,6 +33,18 @@ export interface ToolCall {
 export interface Waypoint {
   readonly position?: Position;
   readonly gripper?: "open" | "close";
+  /** Relative rotation of the final wrist joint, in radians. */
+  readonly wristRotation?: number;
+  /** Rotate the complete end-effector orientation around a world/local axis. */
+  readonly toolRotation?: {
+    readonly axis: "x" | "y" | "z";
+    readonly angle: number;
+    readonly frame?: "world" | "local";
+  };
+  /** Keep the current wrist angle and end-effector orientation during a move. */
+  readonly lockWrist?: boolean;
+  /** Keep the current end-effector orientation while allowing all joints to move. */
+  readonly preserveOrientation?: boolean;
   readonly wait?: number;
   readonly label: string;
 }

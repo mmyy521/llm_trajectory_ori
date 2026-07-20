@@ -15,9 +15,11 @@ describe("resolve", () => {
       { name: "open_gripper", params: {} },
     ];
     const traj = resolve(calls, scene);
-    expect(traj.waypoints).toHaveLength(2);
-    expect(traj.groups).toHaveLength(2);
+    expect(traj.waypoints).toHaveLength(4);
+    expect(traj.groups).toHaveLength(4);
     expect(traj.groups[0].waypoints).toHaveLength(1);
+    expect(traj.waypoints[0].label).toBe("retract_outside_table_start");
+    expect(traj.waypoints.at(-1)?.label).toBe("retract_outside_table_end");
   });
 
   it("resolves higher-order pick into multiple waypoints", () => {
@@ -25,11 +27,11 @@ describe("resolve", () => {
       { name: "pick", params: { object_name: "Banana" } },
     ];
     const traj = resolve(calls, scene);
-    expect(traj.groups).toHaveLength(1);
-    expect(traj.groups[0].waypoints.length).toBeGreaterThan(1);
-    expect(traj.groups[0].label).toContain("pick");
+    expect(traj.groups).toHaveLength(3);
+    expect(traj.groups[1].waypoints.length).toBeGreaterThan(1);
+    expect(traj.groups[1].label).toContain("pick");
     // Flat waypoints should include all expanded steps
-    expect(traj.waypoints.length).toBe(traj.groups[0].waypoints.length);
+    expect(traj.waypoints.length).toBe(traj.groups.reduce((sum, group) => sum + group.waypoints.length, 0));
   });
 
   it("resolves higher-order place into multiple waypoints", () => {
@@ -37,8 +39,8 @@ describe("resolve", () => {
       { name: "place", params: { target_name: "Bowl" } },
     ];
     const traj = resolve(calls, scene);
-    expect(traj.groups).toHaveLength(1);
-    expect(traj.groups[0].waypoints.length).toBeGreaterThan(1);
+    expect(traj.groups).toHaveLength(3);
+    expect(traj.groups[1].waypoints.length).toBeGreaterThan(1);
   });
 
   it("resolves mixed high and low level calls", () => {
@@ -47,7 +49,7 @@ describe("resolve", () => {
       { name: "place", params: { target_name: "Bowl" } },
     ];
     const traj = resolve(calls, scene);
-    expect(traj.groups).toHaveLength(2);
+    expect(traj.groups).toHaveLength(4);
     // Total waypoints = pick steps + place steps
     const totalWaypoints = traj.groups.reduce((sum, g) => sum + g.waypoints.length, 0);
     expect(traj.waypoints).toHaveLength(totalWaypoints);

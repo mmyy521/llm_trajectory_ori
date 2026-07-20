@@ -13,6 +13,11 @@ export default defineConfig({
         secure: true,
         rewrite: (path) => path.replace(/^\/llm-api/, ''),
       },
+      '/yolo-api': {
+        target: 'http://127.0.0.1:8001',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/yolo-api/, ''),
+      },
     },
   },
   build: {

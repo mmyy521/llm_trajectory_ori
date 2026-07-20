@@ -17,6 +17,9 @@
     <texture type="2d" name="groundplane" builtin="checker" mark="edge" rgb1="0.2 0.3 0.4" rgb2="0.1 0.2 0.3"
       markrgb="0.8 0.8 0.8" width="300" height="300"/>
     <material name="groundplane" texture="groundplane" texuniform="true" texrepeat="5 5" reflectance="0.2"/>
+    <!-- The merged Panda XML defines meshdir=franka_emika_panda/assets. -->
+    <mesh name="banana_mesh" file="banana.obj"/>
+    <material name="banana_skin" rgba="0.96 0.78 0.08 1" specular="0.12" shininess="0.18"/>
   </asset>
 
   <!--
@@ -44,47 +47,39 @@
       <geom name="leg4" type="cylinder" size="0.02 0.15" pos="-0.2 -0.3 -0.165" rgba="0.5 0.4 0.25 1"/>
     </body>
 
-    <!-- Bowl — isolated in the back-right corner -->
-    <body name="Plate" pos="0.6 0.25 0.325">
-      <geom name="plate_geom" type="cylinder" size="0.07 0.01" rgba="0.92 0.92 0.9 1"
-            mass="0.3" friction="1.0 0.1 0.1"/>
+    <!-- Only the four classes supported by the custom YOLO-OBB model. -->
+    <body name="red_cube" pos="0.32 -0.12 0.345">
+      <freejoint name="red_cube_jnt" />
+      <geom name="red_cube_geom" type="box" size="0.03 0.03 0.03" rgba="0.86 0.08 0.08 1"
+            mass="0.10" friction="2.0 0.3 0.1" condim="6"/>
     </body>
 
-    <!-- Objects — spread out, away from bowl -->
-    <body name="Apple" pos="0.3 0.2 0.341">
-      <freejoint name="Apple_jnt" />
-      <geom name="apple_geom" type="sphere" size="0.025" rgba="0.9 0.15 0.1 1"
-            mass="0.15" friction="2.0 0.3 0.1" condim="6"/>
+    <body name="green_cube" pos="0.32 0.14 0.345">
+      <freejoint name="green_cube_jnt" />
+      <geom name="green_cube_geom" type="box" size="0.03 0.03 0.03" rgba="0.08 0.72 0.12 1"
+            mass="0.10" friction="2.0 0.3 0.1" condim="6"/>
     </body>
 
-    <body name="Orange" pos="0.55 -0.2 0.341">
-      <freejoint name="Orange_jnt" />
-      <geom name="orange_geom" type="sphere" size="0.025" rgba="1.0 0.55 0.1 1"
-            mass="0.12" friction="2.0 0.3 0.1" condim="6"/>
+    <body name="yellow_cube" pos="0.52 0.13 0.345">
+      <freejoint name="yellow_cube_jnt" />
+      <geom name="yellow_cube_geom" type="box" size="0.03 0.03 0.03" rgba="0.95 0.80 0.05 1"
+            mass="0.10" friction="2.0 0.3 0.1" condim="6"/>
     </body>
 
-    <body name="Red Cube" pos="0.35 -0.15 0.336">
-      <freejoint name="RedCube_jnt" />
-      <geom name="red_cube_geom" type="box" size="0.02 0.02 0.02" rgba="0.85 0.15 0.15 1"
-            mass="0.08" friction="2.0 0.3 0.1" condim="6"/>
-    </body>
-
-    <body name="Blue Cube" pos="0.45 0.1 0.336">
-      <freejoint name="BlueCube_jnt" />
-      <geom name="blue_cube_geom" type="box" size="0.02 0.02 0.02" rgba="0.15 0.3 0.85 1"
-            mass="0.08" friction="2.0 0.3 0.1" condim="6"/>
-    </body>
-
-    <body name="Green Cylinder" pos="0.3 -0.05 0.336">
-      <freejoint name="GreenCyl_jnt" />
-      <geom name="green_cyl_geom" type="cylinder" size="0.015 0.02" rgba="0.2 0.75 0.3 1"
-            mass="0.06" friction="2.0 0.3 0.1" condim="6"/>
-    </body>
-
-    <body name="Yellow Cylinder" pos="0.5 -0.1 0.336">
-      <freejoint name="YellowCyl_jnt" />
-      <geom name="yellow_cyl_geom" type="cylinder" size="0.015 0.02" rgba="0.95 0.85 0.1 1"
-            mass="0.06" friction="2.0 0.3 0.1" condim="6"/>
+    <!-- Banana: OBJ for appearance, invisible capsules for stable collision. -->
+    <body name="banana" pos="0.52 -0.13 0.336">
+      <freejoint name="banana_jnt" />
+      <geom name="banana_visual_geom" type="mesh" mesh="banana_mesh" material="banana_skin"
+            pos="0 0 -0.0173" contype="0" conaffinity="0" mass="0" group="1"/>
+      <geom name="banana_left_collision" type="capsule" size="0.011"
+            fromto="-0.055 -0.010 -0.010  -0.018 -0.003 0.000"
+            rgba="0 0 0 0" group="3" mass="0.02" friction="2.0 0.3 0.1" condim="6"/>
+      <geom name="banana_middle_collision" type="capsule" size="0.013"
+            fromto="-0.018 -0.003 0.000   0.018  0.003 0.000"
+            rgba="0 0 0 0" group="3" mass="0.02" friction="2.0 0.3 0.1" condim="6"/>
+      <geom name="banana_right_collision" type="capsule" size="0.011"
+            fromto="0.018 0.003 0.000   0.055 0.010 -0.010"
+            rgba="0 0 0 0" group="3" mass="0.02" friction="2.0 0.3 0.1" condim="6"/>
     </body>
 
     <!-- Mocap body (invisible, used for TCP tracking) -->
