@@ -12,21 +12,21 @@ import { buildPrompt, SUGGESTED_PROMPT } from "./core/prompt";
 // Pre-computed plans for example prompts — no LLM call needed
 const PRECOMPUTED_PLANS: Record<string, ToolCall[]> = {
   [SUGGESTED_PROMPT]: [
-    { name: "pick", params: { object_name: "yellow_cube" } },
+    { name: "pick", params: { object_name: "green_cube" } },
     { name: "place", params: { target_name: "red_cube", z_offset: 0.07 } },
   ],
-  "Flip banana": [
-    { name: "flip_180", params: { object_name: "banana" } },
+  "Flip rubiks_cube": [
+    { name: "flip_180", params: { object_name: "rubiks_cube" } },
   ],
-  "Rotate banana 90 degrees around the X axis": [
-    { name: "flip_x_90", params: { object_name: "banana" } },
-  ],
+  // "Rotate rubiks_cube 90 degrees around the X axis": [
+  //   { name: "flip_x_90", params: { object_name: "rubiks_cube" } },
+  // ],
   "Flip red_cube 90 degrees using one bottom edge as a table pivot": [
     { name: "edge_flip_90", params: { object_name: "red_cube" } },
   ],
-  "Place yellow_cube next to red_cube": [
-    { name: "pick", params: { object_name: "yellow_cube" } },
-    { name: "place", params: { target_name: "red_cube", z_offset: 0.07 } },
+  "Place marker next to rubiks_cube": [
+    { name: "pick_marker", params: {} },
+    { name: "place", params: { target_name: "rubiks_cube", z_offset: 0.07 } },
   ],
 };
 import { toOpenAITools } from "./core/primitives";

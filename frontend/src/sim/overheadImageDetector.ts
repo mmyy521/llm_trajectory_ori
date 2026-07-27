@@ -32,8 +32,8 @@ export interface TargetPoint {
 const ALLOWED_CLASSES = new Set([
   "green_cube",
   "red_cube",
-  "yellow_cube",
-  "banana",
+  "rubiks_cube",
+  "marker",
 ]);
 
 function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -138,8 +138,8 @@ export function detectionsToTargetPoints(
     const c = detection.coordinates;
     const u = (c[0] + c[2] + c[4] + c[6]) / 4;
     const v = (c[1] + c[3] + c[5] + c[7]) / 4;
-    // A curved or rotated object (especially banana) may not occupy the exact
-    // centre of its OBB. Scale the search window with the shorter box edge,
+    // A rotated object may not occupy the exact centre of its OBB. Scale the
+    // search window with the shorter box edge,
     // capped to avoid sampling unrelated nearby objects.
     const edge01 = Math.hypot(c[2] - c[0], c[3] - c[1]);
     const edge12 = Math.hypot(c[4] - c[2], c[5] - c[3]);

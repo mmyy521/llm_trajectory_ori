@@ -34,14 +34,12 @@ async function doLoad(): Promise<MujocoState> {
   const pandaXmlPromise = fetchText(`${MUJOCO_BASE_PATH}franka_emika_panda/panda.xml`);
   const sceneXmlPromise = fetchText(`${MUJOCO_BASE_PATH}scene.xml`);
   const meshDataPromise = pandaXmlPromise.then(fetchMeshBuffers);
-  const bananaMeshPromise = fetchBuffer(`${MUJOCO_BASE_PATH}assets/banana.obj`);
 
-  const [mj, pandaXml, sceneXml, meshData, bananaMesh] = await Promise.all([
+  const [mj, pandaXml, sceneXml, meshData] = await Promise.all([
     mjPromise,
     pandaXmlPromise,
     sceneXmlPromise,
     meshDataPromise,
-    bananaMeshPromise,
   ]);
 
   // Merge XMLs and write everything (meshes + scene) into the VFS — needs mj.
@@ -50,8 +48,6 @@ async function doLoad(): Promise<MujocoState> {
   mj.FS.writeFile("/working/scene.xml", mergedXml);
   mj.FS.writeFile("/working/franka_emika_panda/panda.xml", pandaXml);
   writeMeshBuffers(mj, meshData);
-  mkdirRecursive(mj, "/working/franka_emika_panda/assets");
-  mj.FS.writeFile("/working/franka_emika_panda/assets/banana.obj", new Uint8Array(bananaMesh));
 
   const model = mj.MjModel.loadFromXML("/working/scene.xml");
   const data = new mj.MjData(model);
@@ -180,10 +176,4 @@ async function fetchText(url: string): Promise<string> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Failed to fetch ${url}: ${response.status}`);
   return response.text();
-}
-
-async function fetchBuffer(url: string): Promise<ArrayBuffer> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Failed to fetch ${url}: ${response.status}`);
-  return response.arrayBuffer();
 }

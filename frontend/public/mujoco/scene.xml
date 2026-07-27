@@ -17,9 +17,6 @@
     <texture type="2d" name="groundplane" builtin="checker" mark="edge" rgb1="0.2 0.3 0.4" rgb2="0.1 0.2 0.3"
       markrgb="0.8 0.8 0.8" width="300" height="300"/>
     <material name="groundplane" texture="groundplane" texuniform="true" texrepeat="5 5" reflectance="0.2"/>
-    <!-- The merged Panda XML defines meshdir=franka_emika_panda/assets. -->
-    <mesh name="banana_mesh" file="banana.obj"/>
-    <material name="banana_skin" rgba="0.96 0.78 0.08 1" specular="0.12" shininess="0.18"/>
   </asset>
 
   <!--
@@ -47,39 +44,80 @@
       <geom name="leg4" type="cylinder" size="0.02 0.15" pos="-0.2 -0.3 -0.165" rgba="0.5 0.4 0.25 1"/>
     </body>
 
-    <!-- Only the four classes supported by the custom YOLO-OBB model. -->
-    <body name="red_cube" pos="0.32 -0.12 0.345">
+    <!-- Objects whose names exactly match classes in the custom YOLO-OBB model. -->
+    <!-- Four objects are centered in the table's four equal quadrants. -->
+    <body name="red_cube" pos="0.325 -0.175 0.345">
       <freejoint name="red_cube_jnt" />
       <geom name="red_cube_geom" type="box" size="0.03 0.03 0.03" rgba="0.86 0.08 0.08 1"
             mass="0.10" friction="2.0 0.3 0.1" condim="6"/>
     </body>
 
-    <body name="green_cube" pos="0.32 0.14 0.345">
+    <body name="green_cube" pos="0.325 0.175 0.345">
       <freejoint name="green_cube_jnt" />
       <geom name="green_cube_geom" type="box" size="0.03 0.03 0.03" rgba="0.08 0.72 0.12 1"
             mass="0.10" friction="2.0 0.3 0.1" condim="6"/>
     </body>
 
-    <body name="yellow_cube" pos="0.52 0.13 0.345">
-      <freejoint name="yellow_cube_jnt" />
-      <geom name="yellow_cube_geom" type="box" size="0.03 0.03 0.03" rgba="0.95 0.80 0.05 1"
-            mass="0.10" friction="2.0 0.3 0.1" condim="6"/>
+    <!-- Solved Rubik's cube with standard opposite color pairs:
+         yellow/white, red/orange, blue/green. -->
+    <body name="rubiks_cube" pos="0.575 0.175 0.347">
+      <freejoint name="rubiks_cube_jnt" />
+      <geom name="rubiks_cube_body" type="box" size="0.032 0.032 0.032"
+            rgba="0.025 0.025 0.025 1" mass="0.12" friction="2.0 0.3 0.1" condim="6"/>
+      <!-- +Z yellow face: nine inset stickers leave a realistic black border. -->
+      <geom type="box" pos="-0.021 -0.021 0.033" size="0.009 0.009 0.001" rgba="0.98 0.82 0.03 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0 -0.021 0.033" size="0.009 0.009 0.001" rgba="0.98 0.82 0.03 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0.021 -0.021 0.033" size="0.009 0.009 0.001" rgba="0.98 0.82 0.03 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="-0.021 0 0.033" size="0.009 0.009 0.001" rgba="0.98 0.82 0.03 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0 0 0.033" size="0.009 0.009 0.001" rgba="0.98 0.82 0.03 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0.021 0 0.033" size="0.009 0.009 0.001" rgba="0.98 0.82 0.03 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="-0.021 0.021 0.033" size="0.009 0.009 0.001" rgba="0.98 0.82 0.03 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0 0.021 0.033" size="0.009 0.009 0.001" rgba="0.98 0.82 0.03 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0.021 0.021 0.033" size="0.009 0.009 0.001" rgba="0.98 0.82 0.03 1" contype="0" conaffinity="0" mass="0"/>
+
+      <!-- +X red face with a black 3x3 grid. -->
+      <geom type="box" pos="0.033 0 0" size="0.001 0.030 0.030" rgba="0.90 0.05 0.05 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0.034 -0.0105 0" size="0.0005 0.001 0.030" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0.034 0.0105 0" size="0.0005 0.001 0.030" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0.034 0 -0.0105" size="0.0005 0.030 0.001" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0.034 0 0.0105" size="0.0005 0.030 0.001" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+
+      <!-- -X orange face. -->
+      <geom type="box" pos="-0.033 0 0" size="0.001 0.030 0.030" rgba="0.95 0.36 0.03 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="-0.034 -0.0105 0" size="0.0005 0.001 0.030" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="-0.034 0.0105 0" size="0.0005 0.001 0.030" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="-0.034 0 -0.0105" size="0.0005 0.030 0.001" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="-0.034 0 0.0105" size="0.0005 0.030 0.001" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+
+      <!-- +Y blue face. -->
+      <geom type="box" pos="0 0.033 0" size="0.030 0.001 0.030" rgba="0.04 0.22 0.90 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="-0.0105 0.034 0" size="0.001 0.0005 0.030" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0.0105 0.034 0" size="0.001 0.0005 0.030" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0 0.034 -0.0105" size="0.030 0.0005 0.001" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0 0.034 0.0105" size="0.030 0.0005 0.001" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+
+      <!-- -Y green face. -->
+      <geom type="box" pos="0 -0.033 0" size="0.030 0.001 0.030" rgba="0.04 0.65 0.10 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="-0.0105 -0.034 0" size="0.001 0.0005 0.030" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0.0105 -0.034 0" size="0.001 0.0005 0.030" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0 -0.034 -0.0105" size="0.030 0.0005 0.001" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0 -0.034 0.0105" size="0.030 0.0005 0.001" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+
+      <!-- Bottom white face; normally hidden by the tabletop but visible after manipulation. -->
+      <geom type="box" pos="0 0 -0.033" size="0.030 0.030 0.001" rgba="0.94 0.94 0.94 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="-0.0105 0 -0.034" size="0.001 0.030 0.0005" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0.0105 0 -0.034" size="0.001 0.030 0.0005" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0 -0.0105 -0.034" size="0.030 0.001 0.0005" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
+      <geom type="box" pos="0 0.0105 -0.034" size="0.030 0.001 0.0005" rgba="0.01 0.01 0.01 1" contype="0" conaffinity="0" mass="0"/>
     </body>
 
-    <!-- Banana: OBJ for appearance, invisible capsules for stable collision. -->
-    <body name="banana" pos="0.52 -0.13 0.336">
-      <freejoint name="banana_jnt" />
-      <geom name="banana_visual_geom" type="mesh" mesh="banana_mesh" material="banana_skin"
-            pos="0 0 -0.0173" contype="0" conaffinity="0" mass="0" group="1"/>
-      <geom name="banana_left_collision" type="capsule" size="0.011"
-            fromto="-0.055 -0.010 -0.010  -0.018 -0.003 0.000"
-            rgba="0 0 0 0" group="3" mass="0.02" friction="2.0 0.3 0.1" condim="6"/>
-      <geom name="banana_middle_collision" type="capsule" size="0.013"
-            fromto="-0.018 -0.003 0.000   0.018  0.003 0.000"
-            rgba="0 0 0 0" group="3" mass="0.02" friction="2.0 0.3 0.1" condim="6"/>
-      <geom name="banana_right_collision" type="capsule" size="0.011"
-            fromto="0.018 0.003 0.000   0.055 0.010 -0.010"
-            rgba="0 0 0 0" group="3" mass="0.02" friction="2.0 0.3 0.1" condim="6"/>
+    <!-- Marker lying horizontally on the table. -->
+    <body name="marker" pos="0.575 -0.175 0.329" euler="0 1.5708 0">
+      <freejoint name="marker_jnt" />
+      <geom name="marker_body" type="cylinder" size="0.013 0.055"
+            rgba="0.12 0.25 0.90 1" mass="0.045" friction="1.5 0.2 0.05" condim="4"/>
+      <geom name="marker_cap" type="cylinder" pos="0 0 0.061" size="0.014 0.007"
+            rgba="0.025 0.025 0.025 1" mass="0.005" friction="1.5 0.2 0.05" condim="4"/>
     </body>
 
     <!-- Mocap body (invisible, used for TCP tracking) -->

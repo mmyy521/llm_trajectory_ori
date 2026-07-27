@@ -102,6 +102,30 @@ const pick: PrimitiveDef = {
   },
 };
 
+const pick_marker: PrimitiveDef = {
+  name: "pick_marker",
+  description: "Pick up the horizontally placed marker after rotating the wrist 90 degrees to align the parallel jaws with it.",
+  parameters: { type: "object", properties: {}, required: [] },
+  handler: (scene): Waypoint[] => {
+    const name = "marker";
+    const obj = scene.getObject(name);
+    const above = offsetPosition(obj.position, 0, 0, 0.10);
+    const lift = offsetPosition(obj.position, 0, 0, 0.15);
+    return [
+      { position: above, label: `approach_above(${name})` },
+      { wait: 0.3, label: "approach_settle" },
+      { wristRotation: Math.PI / 2, label: `align_gripper_with(${name})` },
+      { wait: 0.2, label: "wrist_alignment_settle" },
+      { gripper: "open", label: "open_gripper" },
+      { position: obj.position, lockWrist: true, label: `lower_to(${name})` },
+      { wait: 0.3, label: "grasp_alignment_settle" },
+      { gripper: "close", label: "close_gripper" },
+      { wait: 0.3, label: "grasp_settle" },
+      { position: lift, lockWrist: true, label: `lift(${name})` },
+    ];
+  },
+};
+
 const place: PrimitiveDef = {
   name: "place",
   description: "Place the currently held object at a target location. Moves above target, opens gripper to drop, then lifts away.",
@@ -119,7 +143,7 @@ const place: PrimitiveDef = {
     const dropHeight = (params.z_offset as number) ?? 0.08;
     // First get directly above the target (high), then lower straight down
     const approachHigh = offsetPosition(obj.position, 0, 0, 0.15);
-    const releaseHeight = Math.min(dropHeight, 0.04);
+    const releaseHeight = dropHeight;
     const release = offsetPosition(obj.position, 0, 0, releaseHeight);
     const liftAway = offsetPosition(obj.position, 0, 0, 0.15);
     return [
@@ -152,7 +176,7 @@ const flip_180: PrimitiveDef = {
     return [
       //
       { position: above, label: `approach_above(${name})` }, //移动到物体正上方
-      { wristRotation: Math.PI / 2, label: `align_gripper_90(${name})` },//腕部第七关节旋转 90°
+      // { wristRotation: Math.PI / 2, label: `align_gripper_90(${name})` },//腕部第七关节旋转 90°
       { gripper: "open", label: "open_gripper" }, //打开夹爪
       { position: obj.position, lockWrist: true, label: `lower_to(${name})` }, //将夹爪下降到物体中心坐标
       
@@ -166,61 +190,67 @@ const flip_180: PrimitiveDef = {
       { gripper: "open", label: `release_flipped(${name})` }, //打开夹爪
       { wait: 0.5, label: "drop_settle" },
       { position: lift, lockWrist: true, label: `lift_away(${name})` }, //最后抬起夹爪
+      { wristRotation: -Math.PI, label: `restore_wrist(${name})` },
+      { wait: 0.2, label: "wrist_restore_settle" },
     ];
   },
 };
 
-const flip_x_90: PrimitiveDef = {
-  name: "flip_x_90",
-  description: "Pick up an object, place one edge on the table as a pivot, then roll it 90 degrees around that supported edge.",
-  parameters: {
-    type: "object",
-    properties: {
-      object_name: { type: "string", description: "Exact name of the object to turn over" },
-    },
-    required: ["object_name"],
-  },
-  handler: (scene, params): Waypoint[] => {
-    const name = params.object_name as string;
-    const obj = scene.getObject(name);
-    const above = offsetPosition(obj.position, 0, 0, 0.10);
-    const lift = offsetPosition(obj.position, 0, 0, 0.12);
-    const tableHeight = scene.tableBounds?.height ?? obj.position.z - 0.02;
-    const pivotRadius = 0.022;
-    const pivotY = obj.position.y - pivotRadius;
-    const startDy = obj.position.y - pivotY;
-    const startDz = obj.position.z - tableHeight;
-    const pivotPoint = (angle: number) => ({
-      x: obj.position.x,
-      y: pivotY + startDy * Math.cos(angle) - startDz * Math.sin(angle),
-      z: tableHeight + startDy * Math.sin(angle) + startDz * Math.cos(angle),
-    });
-    const pivot90 = pivotPoint(Math.PI / 2);
-    const releaseRetreat = offsetPosition(pivot90, 0, -0.06, 0.06);
-    return [
-      { position: above, label: `approach_above(${name})` },
-      { wristRotation: Math.PI / 2, label: `align_gripper_90(${name})` },
-      { gripper: "open", label: "open_gripper" },
-      { position: obj.position, lockWrist: true, label: `lower_to(${name})` },
-      { gripper: "close", label: "close_gripper" },
-      { wait: 0.3, label: "grasp_settle" },
-      { position: lift, lockWrist: true, label: `lift(${name})` },
-      // { position: obj.position, preserveOrientation: true, label: `set_pivot_edge(${name})` },
-      // { wait: 0.5, label: "pivot_contact_settle" },
-      // { position: pivot30, toolRotation: { axis: "x", angle: Math.PI / 6, frame: "local" }, label: `pivot_flip_30(${name})` },
-      // { wait: 0.2, label: "pivot_30_settle" },
-      // { position: pivot60, toolRotation: { axis: "x", angle: Math.PI / 6, frame: "local" }, label: `pivot_flip_60(${name})` },
-      // { wait: 0.2, label: "pivot_60_settle" },
-      { position: pivot90, toolRotation: { axis: "x", angle: Math.PI / 2, frame: "local" }, label: `pivot_flip_90(${name})` },
-      { wait: 0.5, label: "pivot_90_settle" },
-      { gripper: "open", label: `release_x_flipped(${name})` },
-      { wait: 0.6, label: "release_settle" },
-      { position: releaseRetreat, preserveOrientation: true, label: `retreat_sideways(${name})` },
-      { wait: 0.2, label: "retreat_settle" },
-      { position: lift, label: `lift_away(${name})` },
-    ];
-  },
-};
+// const flip_x_90: PrimitiveDef = {
+//   name: "flip_x_90",
+//   description: "Pick up an object, place one edge on the table as a pivot, then roll it 90 degrees around that supported edge.",
+//   parameters: {
+//     type: "object",
+//     properties: {
+//       object_name: { type: "string", description: "Exact name of the object to turn over" },
+//     },
+//     required: ["object_name"],
+//   },
+//   handler: (scene, params): Waypoint[] => {
+//     const name = params.object_name as string;
+//     const obj = scene.getObject(name);
+//     const above = offsetPosition(obj.position, 0, 0, 0.10);
+//     const lift = offsetPosition(obj.position, 0, 0, 0.12);
+//     const tableHeight = scene.tableBounds?.height ?? obj.position.z - 0.02;
+//     const pivotRadius = 0.022;
+//     const pivotY = obj.position.y - pivotRadius;
+//     const startDy = obj.position.y - pivotY;
+//     const startDz = obj.position.z - tableHeight;
+//     const pivotPoint = (angle: number) => ({
+//       x: obj.position.x,
+//       y: pivotY + startDy * Math.cos(angle) - startDz * Math.sin(angle),
+//       z: tableHeight + startDy * Math.sin(angle) + startDz * Math.cos(angle),
+//     });
+//     const pivot90 = pivotPoint(Math.PI / 2);
+//     const releaseRetreat = offsetPosition(pivot90, 0, -0.06, 0.06);
+//     return [
+//       { position: above, label: `approach_above(${name})` },
+//       // { wristRotation: Math.PI / 2, label: `align_gripper_90(${name})` },
+//       { gripper: "open", label: "open_gripper" },
+//       { position: obj.position, lockWrist: true, label: `lower_to(${name})` },
+//       { gripper: "close", label: "close_gripper" },
+//       { wait: 0.3, label: "grasp_settle" },
+//       { position: lift, lockWrist: true, label: `lift(${name})` },
+//       // { position: obj.position, preserveOrientation: true, label: `set_pivot_edge(${name})` },
+//       // { wait: 0.5, label: "pivot_contact_settle" },
+//       // { position: pivot30, toolRotation: { axis: "x", angle: Math.PI / 6, frame: "local" }, label: `pivot_flip_30(${name})` },
+//       // { wait: 0.2, label: "pivot_30_settle" },
+//       // { position: pivot60, toolRotation: { axis: "x", angle: Math.PI / 6, frame: "local" }, label: `pivot_flip_60(${name})` },
+//       // { wait: 0.2, label: "pivot_60_settle" },
+//       //第二个臂旋转
+//       { position: pivot90, toolRotation: { axis: "x", angle: Math.PI / 2, frame: "local" }, label: `pivot_flip_90(${name})` },
+      
+//       //腕部的臂旋转
+//       // { wristRotation: Math.PI, label: `flip_180(${name})` }, //旋转180度
+//       { wait: 0.5, label: "pivot_90_settle" },
+//       { gripper: "open", label: `release_x_flipped(${name})` },
+//       { wait: 0.6, label: "release_settle" },
+//       { position: releaseRetreat, preserveOrientation: true, label: `retreat_sideways(${name})` },
+//       { wait: 0.2, label: "retreat_settle" },
+//       { position: lift, label: `lift_away(${name})` },
+//     ];
+//   },
+// };
 
 const edge_flip_90: PrimitiveDef = {
   name: "edge_flip_90",
@@ -299,12 +329,12 @@ const edge_flip_90: PrimitiveDef = {
 // ── Registry ──
 
 // Only higher-order primitives are exposed to the LLM as tools
-const LLM_PRIMITIVES: readonly PrimitiveDef[] = [pick, place, flip_180, flip_x_90, edge_flip_90, move_to_point, move_to_point_offset, open_gripper, close_gripper, wait_prim];
+const LLM_PRIMITIVES: readonly PrimitiveDef[] = [pick, pick_marker, place, flip_180, edge_flip_90, move_to_point, move_to_point_offset, open_gripper, close_gripper, wait_prim];
 
 // All primitives (including atomic) for the transpiler
 export const ALL_PRIMITIVES: readonly PrimitiveDef[] = [
   move_to_point, move_to_point_offset, open_gripper, close_gripper, wait_prim,
-  pick, place, flip_180, flip_x_90, edge_flip_90,
+  pick, pick_marker, place, flip_180, edge_flip_90,
 ];
 
 const registry = new Map<string, PrimitiveDef>(
